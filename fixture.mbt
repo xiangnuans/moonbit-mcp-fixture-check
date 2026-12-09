@@ -48,17 +48,48 @@ fn result(message : Json) -> Json raise FixtureError {
 }
 
 ///|
+fn listed_tools(list : Json) -> Array[Json] raise FixtureError {
+  let pages = match list {
+    Array(pages) => pages
+    _ => [list]
+  }
+  guard !pages.is_empty() else {
+    raise InvalidFixture("tools/list needs at least one page")
+  }
+  let cursors : Map[String, Bool] = Map([])
+  let entries = []
+  for index, message in pages {
+    let page = result(message)
+    let last = index + 1 == pages.length()
+    match (last, field(page, "nextCursor")) {
+      (true, None) => ()
+      (false, Some(String(cursor))) if cursor != "" => {
+        if cursors.contains(cursor) {
+          raise InvalidFixture("tools/list repeated a pagination cursor")
+        }
+        cursors[cursor] = true
+      }
+      (true, _) =>
+        raise InvalidFixture(
+          "tools/list is incomplete because nextCursor is present",
+        )
+      (false, _) =>
+        raise InvalidFixture(
+          "nonfinal tools/list page requires a nonempty nextCursor",
+        )
+    }
+    guard required(page, "tools") is Array(tools) else {
+      raise InvalidFixture("tools/list result must contain a tools array")
+    }
+    entries.append(tools)
+  }
+  entries
+}
+
+///|
 fn schema_index(list : Json) -> Map[String, @schema.Schema?] raise {
-  let tools = result(list)
-  if field(tools, "nextCursor") is Some(_) {
-    raise InvalidFixture(
-      "tools/list is incomplete because nextCursor is present",
-    )
-  }
+  let entries = listed_tools(list)
   let index : Map[String, @schema.Schema?] = Map([])
-  guard required(tools, "tools") is Array(entries) else {
-    raise InvalidFixture("tools/list result must contain a tools array")
-  }
   for tool in entries {
     let name = string_field(tool, "name")
     if index.contains(name) {
