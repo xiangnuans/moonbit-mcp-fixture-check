@@ -24,6 +24,8 @@ moon run cmd/main --target native -- examples/fail.json
 
 在 CI 中可加 `--require-coverage`，要求每个声明输出 Schema 的工具都有至少一个通过的正常响应。预期错误、跳过和不合规响应不能满足覆盖要求。
 
+加 `--json` 可输出一份 JSON 报告，包含输入文件名、退出码、逐项结果和套件读取错误，便于 CI 归档或二次处理。
+
 ## 样例格式
 
 - `toolsList` 放完整的 JSON-RPC `tools/list` 响应，或按采集顺序排列的完整响应数组。中间页须包含互不重复的非空 `nextCursor`，末页须省略。

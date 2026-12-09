@@ -22,3 +22,24 @@ coverage_code=0
 coverage_output=$(moon run cmd/main --target native -- --require-coverage examples/skipped.json) || coverage_code=$?
 test "$coverage_code" -eq 1
 printf '%s\n' "$coverage_output" | grep -F 'no passing fixture covers this output schema'
+
+json_code=0
+json_output=$(moon run cmd/main --target native -- --json examples/fail.json) || json_code=$?
+test "$json_code" -eq 1
+printf '%s\n' "$json_output" | python3 -c '
+import json, sys
+report = json.load(sys.stdin)
+assert report["input"] == "examples/fail.json"
+assert report["exitCode"] == 1 and report["error"] is None
+assert {item["name"] for item in report["findings"]} == {
+    "quantity-changed-type", "structured-result-omitted", "unknown-tool"
+}
+'
+json_code=0
+json_output=$(moon run cmd/main --target native -- --json examples/does-not-exist.json) || json_code=$?
+test "$json_code" -eq 2
+printf '%s\n' "$json_output" | python3 -c '
+import json, sys
+report = json.load(sys.stdin)
+assert report["exitCode"] == 2 and report["error"] and report["findings"] == []
+'
