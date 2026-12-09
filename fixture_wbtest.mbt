@@ -261,3 +261,21 @@ test "invalid input blocks coverage even when the response validates" {
   assert_eq(results[1].status, "passed")
   assert_eq(results[2].detail, "no passing fixture covers this output schema")
 }
+
+///|
+test "replays captured output against a candidate tool listing" {
+  let old = test_page(
+    "[{\"name\":\"lookup\",\"outputSchema\":{\"type\":\"object\",\"properties\":{\"quantity\":{\"type\":\"integer\"}}}}]",
+  )
+  let candidate = test_page(
+    "[{\"name\":\"lookup\",\"outputSchema\":{\"type\":\"object\",\"properties\":{\"quantity\":{\"type\":\"string\"}}}}]",
+  )
+  let call = test_case(
+    "replay", "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"structuredContent\":{\"quantity\":3}}}",
+  )
+  let suite = test_suite(old, call)
+  assert_eq(audit(suite)[0].status, "passed")
+  let replay = audit(suite, tools_list=candidate)
+  assert_eq(replay[0].status, "failed")
+  assert_eq(replay[0].detail, "/quantity violates type")
+}

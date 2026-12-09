@@ -289,9 +289,14 @@ fn check_response(
 pub fn audit(
   source : String,
   require_coverage~ : Bool = false,
+  tools_list? : String,
 ) -> Array[Finding] raise {
   let document = @schema.parse(source)
-  let tools = schema_index(required(document, "toolsList"))
+  let listing = match tools_list {
+    Some(candidate) => @schema.parse(candidate)
+    None => required(document, "toolsList")
+  }
+  let tools = schema_index(listing)
   guard required(document, "cases") is Array(cases) && !cases.is_empty() else {
     raise InvalidFixture("cases must be a nonempty array")
   }

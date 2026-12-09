@@ -1,0 +1,31 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "tools": [
+      {
+        "name": "get_stock",
+        "inputSchema": {
+          "type": "object"
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "quantity": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "quantity"
+          ]
+        }
+      },
+      {
+        "name": "ping",
+        "inputSchema": {
+          "type": "object"
+        }
+      }
+    ]
+  }
+}

@@ -54,3 +54,13 @@ assert data["exitCode"] == 2
 assert [item["exitCode"] for item in data["reports"]] == [1, 2, 0]
 assert data["reports"][2]["findings"][0]["status"] == "passed"
 '
+
+candidate_code=0
+candidate=$(moon run cmd/main --target native -- --json --tools-list=examples/candidate-tools.json examples/pass.json) || candidate_code=$?
+test "$candidate_code" -eq 1
+printf '%s\n' "$candidate" | python3 -c '
+import json, sys
+data = json.load(sys.stdin)
+assert data["toolsListOverride"] == "examples/candidate-tools.json"
+assert data["findings"][0]["detail"] == "/quantity violates type"
+'

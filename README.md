@@ -28,6 +28,15 @@ moon run cmd/main --target native -- examples/fail.json
 
 可以一次传多个文件。工具按输入顺序完整检查并汇总。退出码按 2、1、0 的优先级合并。多文件 JSON 在 `reports` 数组中逐份保留报告。
 
+## 发布前复放历史调用
+
+先按原有工具清单重跑基线，再把同一批响应对照候选版本的 `tools/list` 重放。下面的样例在原清单验证成功，候选版把库存数量改成字符串后，旧响应会在 `/quantity` 报类型不匹配。
+
+```sh
+moon run cmd/main --target native -- examples/pass.json
+moon run cmd/main --target native -- --json --tools-list=examples/candidate-tools.json examples/pass.json
+```
+
 ## 样例格式
 
 - `toolsList` 放完整的 JSON-RPC `tools/list` 响应，或按采集顺序排列的完整响应数组。中间页须包含互不重复的非空 `nextCursor`，末页须省略。

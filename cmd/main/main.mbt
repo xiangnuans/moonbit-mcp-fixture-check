@@ -3,6 +3,7 @@ priv struct Options {
   files : Array[String]
   require_coverage : Bool
   json : Bool
+  candidate : String?
 }
 
 ///|
@@ -10,6 +11,7 @@ fn parse_args(args : Array[String]) -> Options? {
   let files = []
   let mut require_coverage = false
   let mut json = false
+  let mut candidate = None
   let mut parse_options = true
   for arg in args[1:] {
     if !parse_options {
@@ -20,6 +22,11 @@ fn parse_args(args : Array[String]) -> Options? {
       require_coverage = true
     } else if arg == "--json" {
       json = true
+    } else if arg.strip_prefix("--tools-list=") is Some(path) {
+      if path.is_empty() || candidate is Some(_) {
+        return None
+      }
+      candidate = Some(path.to_owned())
     } else if arg.has_prefix("--") {
       return None
     } else {
@@ -29,7 +36,7 @@ fn parse_args(args : Array[String]) -> Options? {
   if files.is_empty() {
     return None
   }
-  Some({ files, require_coverage, json, })
+  Some({ files, require_coverage, json, candidate, })
 }
 
 ///|
@@ -37,16 +44,43 @@ priv struct Report {
   input : String
   findings : Array[@fixture.Finding]
   error : String?
+  candidate : String?
 }
 
 ///|
-fn audit_file(input : String, require_coverage : Bool) -> Report {
-  try @fixture.audit(@fs.read_file_to_string(input), require_coverage~) catch {
-    @fixture.InvalidFixture(message) =>
-      { input, findings: [], error: Some(message), }
-    err => { input, findings: [], error: Some("\{err}"), }
+fn read_candidate(path : String?) -> Result[String?, String] {
+  guard path is Some(file) else { return Ok(None) }
+  try @fs.read_file_to_string(file) catch {
+    err => Err("cannot read tools list \{file}: \{Repr(err)}")
   } noraise {
-    findings => { input, findings, error: None, }
+    source => Ok(Some(source))
+  }
+}
+
+///|
+fn audit_file(
+  input : String,
+  options : Options,
+  candidate_source : Result[String?, String],
+) -> Report {
+  let candidate = options.candidate
+  let tools_list = match candidate_source {
+    Ok(source) => source
+    Err(message) =>
+      return { input, findings: [], error: Some(message), candidate, }
+  }
+  try
+    @fixture.audit(
+      @fs.read_file_to_string(input),
+      require_coverage=options.require_coverage,
+      tools_list?,
+    )
+  catch {
+    @fixture.InvalidFixture(message) =>
+      { input, findings: [], error: Some(message), candidate, }
+    err => { input, findings: [], error: Some("\{err}"), candidate, }
+  } noraise {
+    findings => { input, findings, error: None, candidate, }
   }
 }
 
@@ -82,6 +116,10 @@ fn Report::json_value(self : Report) -> Json {
   })
   Json::object({
     "input": Json::string(self.input),
+    "toolsListOverride": match self.candidate {
+      Some(path) => Json::string(path)
+      None => Json::null()
+    },
     "exitCode": Json::number(self.exit_code().to_double()),
     "findings": Json::array(items),
     "error": match self.error {
@@ -109,14 +147,15 @@ fn Report::print_text(self : Report) -> Unit {
 fn main {
   guard parse_args(@env.args()) is Some(options) else {
     println(
-      "Usage: mcp-fixture-check [--require-coverage] [--json] FIXTURES.json [MORE.json ...]",
+      "Usage: mcp-fixture-check [--require-coverage] [--json] [--tools-list=LISTING.json] FIXTURES.json [MORE.json ...]",
     )
     @env.exit(2)
   }
   let reports = []
   let mut exit_code = 0
+  let candidate = read_candidate(options.candidate)
   for file in options.files {
-    let report = audit_file(file, options.require_coverage)
+    let report = audit_file(file, options, candidate)
     let code = report.exit_code()
     if code > exit_code {
       exit_code = code
