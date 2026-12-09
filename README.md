@@ -26,6 +26,7 @@ moon run cmd/main --target native -- examples/fail.json
 
 - `toolsList` 放完整的 JSON-RPC `tools/list` 响应，或按采集顺序排列的完整响应数组。中间页须包含互不重复的非空 `nextCursor`，末页须省略。
 - 每个 `cases` 元素都有独立的 `name`、工具名 `tool` 和完整的 JSON-RPC `response`。
+- 负向用例可声明 `"expect": "tool-error"`，或同时声明 `"expect": "rpc-error"` 与整数 `errorCode`。错误层级和协议错误码须与预期一致。
 - 工具错误响应 `isError: true` 和无 `outputSchema` 的工具会标记为跳过。成功响应缺失 `structuredContent` 会失败。显式 JSON `null` 按 schema 校验。
 - 错误报告列出案例、JSON Pointer 和违反的关键字。工具读取本地文件并复用 `colmugx/json-schema` 进行验证，外部 schema 引用需要先在本地解析。
 

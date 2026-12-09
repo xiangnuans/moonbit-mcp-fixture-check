@@ -104,17 +104,99 @@ fn schema_index(list : Json) -> Map[String, @schema.Schema?] raise {
 }
 
 ///|
+enum ExpectedResult {
+  Output
+  ToolError
+  RpcError(Int32)
+}
+
+///|
+fn error_code(code : Json) -> Int32 raise FixtureError {
+  match code {
+    Number(value, ..) if value == value.trunc() &&
+      value >= -2147483648.0 &&
+      value <= 2147483647.0 => value.to_int()
+    _ => raise InvalidFixture("expected a signed 32-bit JSON-RPC error code")
+  }
+}
+
+///|
+fn expectation(entry : Json) -> ExpectedResult raise FixtureError {
+  match (field(entry, "expect"), field(entry, "errorCode")) {
+    (None, None) => Output
+    (Some(String("tool-error")), None) => ToolError
+    (Some(String("rpc-error")), Some(code)) => RpcError(error_code(code))
+    _ =>
+      raise InvalidFixture(
+        "use expect: tool-error or expect: rpc-error with errorCode",
+      )
+  }
+}
+
+///|
 fn check_response(
   name : String,
   response : Json,
   schema : @schema.Schema?,
+  expected : ExpectedResult,
 ) -> Array[Finding] raise {
+  if field(response, "error") is Some(error) {
+    guard field(response, "jsonrpc") == Some(Json::string("2.0")) &&
+      field(response, "id") is Some(_) &&
+      field(response, "result") is None &&
+      field(error, "message") is Some(String(_)) else {
+      raise InvalidFixture("expected a valid JSON-RPC error response")
+    }
+    let code = error_code(required(error, "code"))
+    return match expected {
+      RpcError(wanted) if code == wanted =>
+        [{ name, status: "passed", detail: "expected JSON-RPC error \{code}", }]
+      RpcError(wanted) =>
+        [
+          {
+            name,
+            status: "failed",
+            detail: "expected JSON-RPC error \{wanted}, received \{code}",
+          },
+        ]
+      _ =>
+        [
+          {
+            name,
+            status: "failed",
+            detail: "unexpected JSON-RPC error \{code}",
+          },
+        ]
+    }
+  }
   let value = result(response)
-  match field(value, "isError") {
-    Some(True) =>
-      return [{ name, status: "skipped", detail: "tool-error result", }]
-    Some(False) | None => ()
+  let is_error = match field(value, "isError") {
+    Some(True) => true
+    Some(False) | None => false
     Some(_) => raise InvalidFixture("isError must be a boolean")
+  }
+  match expected {
+    ToolError if is_error =>
+      return [{ name, status: "passed", detail: "expected tool error", }]
+    ToolError =>
+      return [
+        {
+          name,
+          status: "failed",
+          detail: "expected tool error but received success",
+        },
+      ]
+    RpcError(code) =>
+      return [
+        {
+          name,
+          status: "failed",
+          detail: "expected JSON-RPC error \{code}, received result",
+        },
+      ]
+    Output if is_error =>
+      return [{ name, status: "skipped", detail: "tool-error result", }]
+    Output => ()
   }
   guard schema is Some(compiled) else {
     return [{ name, status: "skipped", detail: "tool has no outputSchema", }]
@@ -151,7 +233,12 @@ pub fn audit(source : String) -> Array[Finding] raise {
     match tools.get(tool) {
       Some(schema) =>
         findings.append(
-          check_response(name, required(entry, "response"), schema),
+          check_response(
+            name,
+            required(entry, "response"),
+            schema,
+            expectation(entry),
+          ),
         )
       None =>
         findings.push({
