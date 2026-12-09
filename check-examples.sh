@@ -17,3 +17,8 @@ check() {
 check 0 examples/pass.json
 check 1 examples/fail.json
 check 2 examples/skipped.json
+
+coverage_code=0
+coverage_output=$(moon run cmd/main --target native -- --require-coverage examples/skipped.json) || coverage_code=$?
+test "$coverage_code" -eq 1
+printf '%s\n' "$coverage_output" | grep -F 'no passing fixture covers this output schema'

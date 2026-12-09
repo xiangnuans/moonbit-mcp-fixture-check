@@ -219,3 +219,45 @@ test "rejects non-object tool arguments even without an input schema" {
     "request arguments must be a JSON object",
   )
 }
+
+///|
+test "coverage requires a passing normal response for each output schema" {
+  let list = test_page(
+    "[{\"name\":\"z-last\",\"outputSchema\":{\"type\":\"object\"}},{\"name\":\"lookup\",\"outputSchema\":{\"type\":\"object\"}},{\"name\":\"x-plain\"},{\"name\":\"a-first\",\"outputSchema\":{\"type\":\"object\"}}]",
+  )
+  let error = "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"isError\":true}}"
+  let negative = test_case(
+    "expected error",
+    error,
+    extra=",\"expect\":\"tool-error\"",
+  )
+  let normal = test_case(
+    "regular response", "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"structuredContent\":{}}}",
+  )
+  let results = audit(
+    test_suite(list, "\{negative},\{normal}"),
+    require_coverage=true,
+  )
+  assert_eq(results.length(), 4)
+  assert_eq(results[2].name, "a-first")
+  assert_eq(results[3].name, "z-last")
+  assert_eq(results[3].detail, "no passing fixture covers this output schema")
+  let error_only = audit(test_suite(list, negative), require_coverage=true)
+  assert_eq(error_only[2].name, "lookup")
+}
+
+///|
+test "invalid input blocks coverage even when the response validates" {
+  let list = test_page(
+    "[{\"name\":\"lookup\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"sku\"]},\"outputSchema\":{\"type\":\"object\"}}]",
+  )
+  let normal = test_case(
+    "missing request argument",
+    "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"structuredContent\":{}}}",
+    extra=test_request("2"),
+  )
+  let results = audit(test_suite(list, normal), require_coverage=true)
+  assert_eq(results[0].status, "failed")
+  assert_eq(results[1].status, "passed")
+  assert_eq(results[2].detail, "no passing fixture covers this output schema")
+}

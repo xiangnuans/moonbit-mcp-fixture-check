@@ -286,13 +286,17 @@ fn check_response(
 }
 
 ///|
-pub fn audit(source : String) -> Array[Finding] raise {
+pub fn audit(
+  source : String,
+  require_coverage~ : Bool = false,
+) -> Array[Finding] raise {
   let document = @schema.parse(source)
   let tools = schema_index(required(document, "toolsList"))
   guard required(document, "cases") is Array(cases) && !cases.is_empty() else {
     raise InvalidFixture("cases must be a nonempty array")
   }
   let names : Map[String, Bool] = Map([])
+  let covered : Map[String, Bool] = Map([])
   let findings : Array[Finding] = []
   for entry in cases {
     let name = string_field(entry, "name")
@@ -304,13 +308,22 @@ pub fn audit(source : String) -> Array[Finding] raise {
     match tools.get(tool) {
       Some(schemas) => {
         let response = required(entry, "response")
+        let mut input_valid = true
         if field(entry, "request") is Some(request) {
           correlate(request, response, tool)
-          findings.append(check_arguments(name, request, schemas.input))
+          let errors = check_arguments(name, request, schemas.input)
+          input_valid = errors.is_empty()
+          findings.append(errors)
         }
-        findings.append(
-          check_response(name, response, schemas.output, expectation(entry)),
-        )
+        let expected = expectation(entry)
+        let checked = check_response(name, response, schemas.output, expected)
+        if require_coverage &&
+          input_valid &&
+          expected is Output &&
+          checked[0].status == "passed" {
+          covered[tool] = true
+        }
+        findings.append(checked)
       }
       None =>
         findings.push({
@@ -318,6 +331,22 @@ pub fn audit(source : String) -> Array[Finding] raise {
           status: "failed",
           detail: "tool absent from tools/list",
         })
+    }
+  }
+  if require_coverage {
+    let missing = []
+    for tool, schemas in tools {
+      if schemas.output is Some(_) && !covered.contains(tool) {
+        missing.push(tool)
+      }
+    }
+    missing.sort_by(String::lexical_compare)
+    for tool in missing {
+      findings.push({
+        name: tool,
+        status: "failed",
+        detail: "no passing fixture covers this output schema",
+      })
     }
   }
   findings
