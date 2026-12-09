@@ -1,0 +1,3 @@
+import {
+  "colmugx/json-schema" @schema,
+}

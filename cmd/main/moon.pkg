@@ -1,0 +1,7 @@
+import {
+  "xiangnuans/mcp-fixture-check" @fixture,
+  "moonbitlang/core/env",
+  "moonbitlang/x/fs",
+}
+
+pkgtype(kind: "executable")

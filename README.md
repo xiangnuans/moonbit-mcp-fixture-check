@@ -1,0 +1,38 @@
+# MCP Fixture Check
+
+把一份完整的 MCP `tools/list` 响应和若干已保存的 `tools/call` 响应放在同一个 JSON 文件，离线检查成功响应的 `structuredContent` 是否符合工具声明的 `outputSchema`。适用于在 CI 中复验示例或定位 SDK 升级造成的输出变化。
+
+## 运行
+
+需要 MoonBit 2026-11-26 或兼容工具链。首次运行会下载已固定版本的依赖。检查样例时只读取本地文件。
+
+```sh
+moon update
+moon run cmd/main --target native -- examples/pass.json
+moon run cmd/main --target native -- examples/fail.json
+```
+
+| 退出码 | 含义 |
+| --- | --- |
+| 0 | 至少一个案例完成校验，并且没有失败项 |
+| 1 | 有响应不符合 schema，缺少结构化结果，或引用了未知工具 |
+| 2 | 文件或 schema 无法解析，输入不完整，或所有案例都跳过 |
+
+## 复现三组样例
+
+运行 `sh check-examples.sh`，验证通过、失败和全部跳过的退出码分别为 0、1 和 2。
+
+## 样例格式
+
+- `toolsList` 放完整的 JSON-RPC `tools/list` 响应。带未消费游标的分页结果会被拒绝。可在采集时合并所有页的 `result.tools`，并移除游标。
+- 每个 `cases` 元素都有独立的 `name`、工具名 `tool` 和完整的 JSON-RPC `response`。
+- 工具错误响应 `isError: true` 和无 `outputSchema` 的工具会标记为跳过。成功响应缺失 `structuredContent` 会失败。显式 JSON `null` 按 schema 校验。
+- 错误报告列出案例、JSON Pointer 和违反的关键字。工具读取本地文件并复用 `colmugx/json-schema` 进行验证，外部 schema 引用需要先在本地解析。
+
+示例数据为合成数据。分享真实用例前，应删除记录中的凭证和业务数据。
+
+[MCP 结构化输出说明](https://php.sdk.modelcontextprotocol.io/servers/tools/) · [MoonBit JSON Schema 验证器及范围](https://mooncakes.io/docs/colmugx/json-schema)
+
+## 许可证
+
+[MIT](LICENSE)

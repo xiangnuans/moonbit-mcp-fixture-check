@@ -1,0 +1,59 @@
+{
+  "toolsList": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "tools": [
+        {
+          "name": "get_stock",
+          "inputSchema": {
+            "type": "object"
+          },
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "quantity": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "quantity"
+            ]
+          }
+        },
+        {
+          "name": "ping",
+          "inputSchema": {
+            "type": "object"
+          }
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "handled-tool-error",
+      "tool": "get_stock",
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "content": [],
+          "isError": true
+        }
+      }
+    },
+    {
+      "name": "unstructured-ping",
+      "tool": "ping",
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "content": []
+        }
+      }
+    }
+  ]
+}
