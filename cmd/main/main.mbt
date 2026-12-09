@@ -1,6 +1,6 @@
 ///|
 priv struct Options {
-  file : String
+  files : Array[String]
   require_coverage : Bool
   json : Bool
 }
@@ -10,8 +10,13 @@ fn parse_args(args : Array[String]) -> Options? {
   let files = []
   let mut require_coverage = false
   let mut json = false
+  let mut parse_options = true
   for arg in args[1:] {
-    if arg == "--require-coverage" {
+    if !parse_options {
+      files.push(arg)
+    } else if arg == "--" {
+      parse_options = false
+    } else if arg == "--require-coverage" {
       require_coverage = true
     } else if arg == "--json" {
       json = true
@@ -21,10 +26,10 @@ fn parse_args(args : Array[String]) -> Options? {
       files.push(arg)
     }
   }
-  if files.length() != 1 {
+  if files.is_empty() {
     return None
   }
-  Some({ file: files[0], require_coverage, json, })
+  Some({ files, require_coverage, json, })
 }
 
 ///|
@@ -104,15 +109,37 @@ fn Report::print_text(self : Report) -> Unit {
 fn main {
   guard parse_args(@env.args()) is Some(options) else {
     println(
-      "Usage: mcp-fixture-check [--require-coverage] [--json] FIXTURES.json",
+      "Usage: mcp-fixture-check [--require-coverage] [--json] FIXTURES.json [MORE.json ...]",
     )
     @env.exit(2)
   }
-  let report = audit_file(options.file, options.require_coverage)
-  if options.json {
-    println(report.json_value().stringify())
-  } else {
-    report.print_text()
+  let reports = []
+  let mut exit_code = 0
+  for file in options.files {
+    let report = audit_file(file, options.require_coverage)
+    let code = report.exit_code()
+    if code > exit_code {
+      exit_code = code
+    }
+    reports.push(report)
   }
-  @env.exit(report.exit_code())
+  if options.json {
+    let json = if reports.length() == 1 {
+      reports[0].json_value()
+    } else {
+      Json::object({
+        "exitCode": Json::number(exit_code.to_double()),
+        "reports": Json::array(reports.map(Report::json_value)),
+      })
+    }
+    println(json.stringify())
+  } else {
+    for report in reports {
+      if reports.length() > 1 {
+        println("== \{report.input} ==")
+      }
+      report.print_text()
+    }
+  }
+  @env.exit(exit_code)
 }

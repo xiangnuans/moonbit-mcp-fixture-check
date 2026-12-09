@@ -43,3 +43,14 @@ import json, sys
 report = json.load(sys.stdin)
 assert report["exitCode"] == 2 and report["error"] and report["findings"] == []
 '
+
+batch_code=0
+batch=$(moon run cmd/main --target native -- --json examples/fail.json examples/does-not-exist.json examples/pass.json) || batch_code=$?
+test "$batch_code" -eq 2
+printf '%s\n' "$batch" | python3 -c '
+import json, sys
+data = json.load(sys.stdin)
+assert data["exitCode"] == 2
+assert [item["exitCode"] for item in data["reports"]] == [1, 2, 0]
+assert data["reports"][2]["findings"][0]["status"] == "passed"
+'

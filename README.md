@@ -26,6 +26,8 @@ moon run cmd/main --target native -- examples/fail.json
 
 加 `--json` 可输出一份 JSON 报告，包含输入文件名、退出码、逐项结果和套件读取错误，便于 CI 归档或二次处理。
 
+可以一次传多个文件。工具按输入顺序完整检查并汇总。退出码按 2、1、0 的优先级合并。多文件 JSON 在 `reports` 数组中逐份保留报告。
+
 ## 样例格式
 
 - `toolsList` 放完整的 JSON-RPC `tools/list` 响应，或按采集顺序排列的完整响应数组。中间页须包含互不重复的非空 `nextCursor`，末页须省略。
