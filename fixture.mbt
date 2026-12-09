@@ -119,20 +119,59 @@ fn listed_tools(list : Json) -> Array[Json] raise FixtureError {
 }
 
 ///|
-fn schema_index(list : Json) -> Map[String, @schema.Schema?] raise {
+priv struct ToolSchemas {
+  input : @schema.Schema?
+  output : @schema.Schema?
+}
+
+///|
+fn optional_schema(tool : Json, key : String) -> @schema.Schema? raise {
+  match field(tool, key) {
+    Some(declaration) => Some(@schema.Schema::compile(declaration))
+    None => None
+  }
+}
+
+///|
+fn schema_index(list : Json) -> Map[String, ToolSchemas] raise {
   let entries = listed_tools(list)
-  let index : Map[String, @schema.Schema?] = Map([])
+  let index : Map[String, ToolSchemas] = Map([])
   for tool in entries {
     let name = string_field(tool, "name")
     if index.contains(name) {
       raise InvalidFixture("duplicate tool name \{name}")
     }
-    index[name] = match field(tool, "outputSchema") {
-      Some(declaration) => Some(@schema.Schema::compile(declaration))
-      None => None
+    index[name] = {
+      input: optional_schema(tool, "inputSchema"),
+      output: optional_schema(tool, "outputSchema"),
     }
   }
   index
+}
+
+///|
+fn check_arguments(
+  name : String,
+  request : Json,
+  input_schema : @schema.Schema?,
+) -> Array[Finding] raise {
+  let params = required(request, "params")
+  let arguments = match field(params, "arguments") {
+    None => Json::empty_object()
+    Some(Object(_) as value) => value
+    Some(_) => raise InvalidFixture("request arguments must be a JSON object")
+  }
+  guard input_schema is Some(compiled) else { return [] }
+  compiled
+  .faults(arguments)
+  .map(fault => {
+    let path = if fault.instance_path == "" { "/" } else { fault.instance_path }
+    {
+      name,
+      status: "failed",
+      detail: "input \{path} violates \{fault.keyword}",
+    }
+  })
 }
 
 ///|
@@ -263,13 +302,14 @@ pub fn audit(source : String) -> Array[Finding] raise {
     names[name] = true
     let tool = string_field(entry, "tool")
     match tools.get(tool) {
-      Some(schema) => {
+      Some(schemas) => {
         let response = required(entry, "response")
         if field(entry, "request") is Some(request) {
           correlate(request, response, tool)
+          findings.append(check_arguments(name, request, schemas.input))
         }
         findings.append(
-          check_response(name, response, schema, expectation(entry)),
+          check_response(name, response, schemas.output, expectation(entry)),
         )
       }
       None =>

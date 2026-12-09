@@ -177,3 +177,45 @@ test "rejects mismatched tools, null ids and unsafe numeric ids in a pair" {
     )
   }
 }
+
+///|
+test "checks request arguments against the declared input schema" {
+  let list = test_page(
+    "[{\"name\":\"lookup\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"sku\"],\"properties\":{\"sku\":{\"type\":\"string\"}}},\"outputSchema\":{\"type\":\"object\"}}]",
+  )
+  let response = "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"structuredContent\":{}}}"
+  let good = test_case(
+    "valid sku",
+    response,
+    extra=test_request("2", args=",\"arguments\":{\"sku\":\"book\"}"),
+  )
+  assert_eq(audit(test_suite(list, good))[0].status, "passed")
+  let bad = test_case(
+    "numeric sku",
+    response,
+    extra=test_request("2", args=",\"arguments\":{\"sku\":5}"),
+  )
+  let checked = audit(test_suite(list, bad))
+  assert_eq(checked[0].detail, "input /sku violates type")
+  assert_eq(checked[1].status, "passed")
+  let omitted = test_case("missing sku", response, extra=test_request("2"))
+  assert_eq(
+    audit(test_suite(list, omitted))[0].detail,
+    "input / violates required",
+  )
+}
+
+///|
+test "rejects non-object tool arguments even without an input schema" {
+  let list = test_page("[{\"name\":\"lookup\"}]")
+  let response = "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{}}"
+  let bad = test_case(
+    "array arguments",
+    response,
+    extra=test_request("2", args=",\"arguments\":[]"),
+  )
+  assert_eq(
+    fixture_error(test_suite(list, bad)),
+    "request arguments must be a JSON object",
+  )
+}
