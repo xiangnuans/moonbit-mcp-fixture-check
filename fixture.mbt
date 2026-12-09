@@ -35,6 +35,38 @@ fn string_field(document : Json, name : String) -> String raise FixtureError {
 }
 
 ///|
+fn correlation_id(message : Json) -> Json raise FixtureError {
+  match field(message, "id") {
+    Some(String(_) as id) => id
+    Some(Number(number, ..) as id) if number == number.trunc() &&
+      number >= -9007199254740991.0 &&
+      number <= 9007199254740991.0 => id
+    _ => raise InvalidFixture("expected a string or safe integer JSON-RPC id")
+  }
+}
+
+///|
+fn correlate(
+  request : Json,
+  response : Json,
+  tool : String,
+) -> Unit raise FixtureError {
+  guard field(request, "jsonrpc") == Some(Json::string("2.0")) &&
+    field(request, "method") == Some(Json::string("tools/call")) &&
+    field(request, "result") is None &&
+    field(request, "error") is None else {
+    raise InvalidFixture("expected a JSON-RPC tools/call request")
+  }
+  let params = required(request, "params")
+  guard string_field(params, "name") == tool else {
+    raise InvalidFixture("request tool name does not match fixture tool")
+  }
+  guard correlation_id(request) == correlation_id(response) else {
+    raise InvalidFixture("request id does not match response id")
+  }
+}
+
+///|
 fn result(message : Json) -> Json raise FixtureError {
   guard field(message, "jsonrpc") == Some(Json::string("2.0")) &&
     field(message, "id") is Some(_) &&
@@ -104,7 +136,7 @@ fn schema_index(list : Json) -> Map[String, @schema.Schema?] raise {
 }
 
 ///|
-enum ExpectedResult {
+priv enum ExpectedResult {
   Output
   ToolError
   RpcError(Int32)
@@ -231,15 +263,15 @@ pub fn audit(source : String) -> Array[Finding] raise {
     names[name] = true
     let tool = string_field(entry, "tool")
     match tools.get(tool) {
-      Some(schema) =>
+      Some(schema) => {
+        let response = required(entry, "response")
+        if field(entry, "request") is Some(request) {
+          correlate(request, response, tool)
+        }
         findings.append(
-          check_response(
-            name,
-            required(entry, "response"),
-            schema,
-            expectation(entry),
-          ),
+          check_response(name, response, schema, expectation(entry)),
         )
+      }
       None =>
         findings.push({
           name,

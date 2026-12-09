@@ -120,3 +120,60 @@ test "rejects malformed or ambiguous JSON-RPC errors" {
     )
   }
 }
+
+///|
+fn test_request(
+  id : String,
+  tool~ : String = "lookup",
+  args~ : String = "",
+) -> String {
+  ",\"request\":{\"jsonrpc\":\"2.0\",\"id\":\{id},\"method\":\"tools/call\",\"params\":{\"name\":\"\{tool}\"\{args}}}"
+}
+
+///|
+test "pairs string and numeric request ids without coercion" {
+  let list = test_page(
+    "[{\"name\":\"lookup\",\"outputSchema\":{\"type\":\"object\"}}]",
+  )
+  for id in ["12", "\"call-δ\""] {
+    let response = "{\"jsonrpc\":\"2.0\",\"id\":\{id},\"result\":{\"structuredContent\":{}}}"
+    assert_eq(
+      audit(
+        test_suite(list, test_case("pair", response, extra=test_request(id))),
+      )[0].status,
+      "passed",
+    )
+  }
+  let response = "{\"jsonrpc\":\"2.0\",\"id\":12,\"result\":{\"structuredContent\":{}}}"
+  let entry = test_case(
+    "unrelated result",
+    response,
+    extra=test_request("\"12\""),
+  )
+  assert_eq(
+    fixture_error(test_suite(list, entry)),
+    "request id does not match response id",
+  )
+}
+
+///|
+test "rejects mismatched tools, null ids and unsafe numeric ids in a pair" {
+  let list = test_page("[{\"name\":\"lookup\"}]")
+  let response = "{\"jsonrpc\":\"2.0\",\"id\":12,\"result\":{}}"
+  let unlinked = test_case(
+    "wrong tool",
+    response,
+    extra=test_request("12", tool="another"),
+  )
+  assert_eq(
+    fixture_error(test_suite(list, unlinked)),
+    "request tool name does not match fixture tool",
+  )
+  for id in ["null", "12.5", "9007199254740992"] {
+    let invalid = test_case("invalid id", response, extra=test_request(id))
+    assert_eq(
+      fixture_error(test_suite(list, invalid)),
+      "expected a string or safe integer JSON-RPC id",
+    )
+  }
+}
