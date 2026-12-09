@@ -1,0 +1,37 @@
+name: Fixture checker
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install MoonBit
+        run: |
+          installer="$RUNNER_TEMP/install-moonbit.sh"
+          export MOON_HOME="$RUNNER_TEMP/moonbit"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://cli.moonbitlang.com/install/unix.sh --output "$installer"
+          bash "$installer"
+          printf 'MOON_HOME=%s\n' "$MOON_HOME" >> "$GITHUB_ENV"
+          printf '%s\n' "$MOON_HOME/bin" >> "$GITHUB_PATH"
+      - name: Resolve pinned dependencies
+        run: |
+          moon version
+          moon update
+      - name: Check formatting and run native tests
+        run: |
+          moon fmt --check
+          moon test --target native
+          sh check-examples.sh

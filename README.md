@@ -18,9 +18,15 @@ moon run cmd/main --target native -- examples/fail.json
 | 1 | 有响应不符合 schema，缺少结构化结果，或引用了未知工具 |
 | 2 | 文件或 schema 无法解析，输入不完整，或所有案例都跳过 |
 
-## 复现三组样例
+## 运行测试
 
-运行 `sh check-examples.sh`，验证通过、失败和全部跳过的退出码分别为 0、1 和 2。
+```sh
+moon fmt --check
+moon test --target native
+sh check-examples.sh
+```
+
+CLI 回归脚本使用 Python 3 检查 JSON 报告，覆盖通过、失败、全部跳过、缺文件、覆盖检查、多套件和候选清单回放。GitHub Actions 会在 Linux 上运行这些检查。
 
 在 CI 中可加 `--require-coverage`，要求每个声明输出 Schema 的工具都有至少一个通过的正常响应。预期错误、跳过和不合规响应不能满足覆盖要求。
 
